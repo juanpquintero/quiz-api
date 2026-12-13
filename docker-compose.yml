@@ -1,0 +1,57 @@
+# Infraestructura local para quiz-api (Node.js + Express + Prisma + PostgreSQL)
+# Uso:
+#   docker compose up -d          -> Levanta PostgreSQL de desarrollo (5432) y pruebas (5433)
+#   docker compose down           -> Detiene los contenedores conservando los datos de desarrollo
+#   docker compose down -v        -> Detiene y elimina también el volumen de desarrollo
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: quiz-api-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-quiz_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-quiz_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-quiz_api_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quiz_user} -d ${POSTGRES_DB:-quiz_api_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - quiz_api_net
+
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: quiz-api-postgres-test
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_TEST_USER:-quiz_test}
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:-quiz_test}
+      POSTGRES_DB: ${POSTGRES_TEST_DB:-quiz_api_test}
+    ports:
+      - "${POSTGRES_TEST_PORT:-5433}:5432"
+    # Almacenamiento en RAM para acelerar pruebas de integración con Supertest + Prisma
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_TEST_USER:-quiz_test} -d ${POSTGRES_TEST_DB:-quiz_api_test}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - quiz_api_net
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  quiz_api_net:
+    driver: bridge
