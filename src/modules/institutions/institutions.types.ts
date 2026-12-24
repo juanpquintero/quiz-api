@@ -16,5 +16,8 @@ export interface IInstitutionRepository {
 }
 
 export interface IInstitutionService {
-  getMyInstitution(institutionId: string): Promise<InstitutionDetailDTO>;
+  getMyInstitution(
+    institutionId: string,
+    preloadedInstitution?: InstitutionEntity,
+  ): Promise<InstitutionDetailDTO>;
 }

@@ -10,7 +10,10 @@ export class InstitutionController {
       throw new UnauthorizedError('Autenticación requerida', 'UNAUTHORIZED');
     }
 
-    const data = await this._institutionService.getMyInstitution(req.user.institutionId);
+    const data = await this._institutionService.getMyInstitution(
+      req.user.institutionId,
+      req.authAccount?.institution,
+    );
     res.status(200).json({
       success: true,
       data,

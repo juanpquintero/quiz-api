@@ -1,3 +1,4 @@
+import type { UserWithInstitutionEntity } from '../../modules/auth/auth.types';
 import type { AuthenticatedUser } from './common.types';
 
 declare global {
@@ -5,6 +6,7 @@ declare global {
     interface Request {
       id?: string;
       user?: AuthenticatedUser;
+      authAccount?: UserWithInstitutionEntity;
     }
   }
 }

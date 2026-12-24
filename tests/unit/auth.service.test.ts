@@ -297,6 +297,34 @@ describe('AuthService Unit Tests', () => {
       });
     });
 
+    it('reuses the preloaded account without querying the repository again', async () => {
+      const repo = createMockRepo();
+      const service = new AuthService(repo);
+      const preloadedAccount: UserWithInstitutionEntity = {
+        id: 'user-1',
+        institutionId: activeInstitution.id,
+        name: 'Student One',
+        email: 'student@test.edu',
+        passwordHash: 'secret',
+        role: 'STUDENT',
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        institution: activeInstitution,
+      };
+
+      const profile = await service.getProfile('user-1', preloadedAccount);
+
+      expect(repo.findUserWithInstitutionById).not.toHaveBeenCalled();
+      expect(profile).toEqual({
+        id: 'user-1',
+        name: 'Student One',
+        email: 'student@test.edu',
+        role: 'STUDENT',
+        institutionId: activeInstitution.id,
+      });
+    });
+
     it('rejects deactivated user or institution with ForbiddenError', async () => {
       const repo = createMockRepo();
       const service = new AuthService(repo);

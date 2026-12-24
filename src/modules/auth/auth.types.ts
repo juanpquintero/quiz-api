@@ -97,5 +97,5 @@ export interface IAuthRepository {
 export interface IAuthService {
   registerInstitutionAdmin(input: RegisterInstitutionAdminInput): Promise<RegisterResponseDTO>;
   login(input: LoginInput): Promise<LoginResponseDTO>;
-  getProfile(userId: string): Promise<UserAuthDTO>;
+  getProfile(userId: string, preloadedAccount?: UserWithInstitutionEntity): Promise<UserAuthDTO>;
 }

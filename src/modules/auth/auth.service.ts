@@ -20,6 +20,7 @@ import type {
   RegisterInstitutionAdminInput,
   RegisterResponseDTO,
   UserAuthDTO,
+  UserWithInstitutionEntity,
 } from './auth.types';
 
 /**
@@ -115,8 +116,12 @@ export class AuthService implements IAuthService {
     };
   }
 
-  public async getProfile(userId: string): Promise<UserAuthDTO> {
-    const userWithInstitution = await this._authRepository.findUserWithInstitutionById(userId);
+  public async getProfile(
+    userId: string,
+    preloadedAccount?: UserWithInstitutionEntity,
+  ): Promise<UserAuthDTO> {
+    const userWithInstitution =
+      preloadedAccount ?? (await this._authRepository.findUserWithInstitutionById(userId));
 
     if (!userWithInstitution) {
       throw new UnauthorizedError('Usuario no encontrado', 'UNAUTHORIZED');

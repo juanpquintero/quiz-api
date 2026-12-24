@@ -1,17 +1,21 @@
 import type { NextFunction, Request, Response } from 'express';
-import { prisma } from '../../config/database';
+import { AuthRepository } from '../../modules/auth/auth.repository';
 import { ForbiddenError, UnauthorizedError } from '../errors/app-error';
 import { asyncHandler } from '../utils/async-handler';
 import { verifyAccessToken } from '../utils/security.contracts';
 import type { AuthenticateMiddleware } from './middlewares.contracts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const authRepository = new AuthRepository();
 
 /**
- * Valida el JWT y revalida en base de datos que el usuario exista y que tanto
- * el usuario como su institución permanezcan activos.
+ * Valida el JWT y revalida en base de datos (a través del repositorio) que el usuario exista
+ * y que tanto el usuario como su institución permanezcan activos.
  * - `401 UNAUTHORIZED` si el usuario no existe.
  * - `403 ACCOUNT_OR_INSTITUTION_INACTIVE` si el usuario o la institución están inactivos.
+ *
+ * Adjunta la cuenta cargada en `req.authAccount` para que los servicios downstream puedan
+ * reutilizarla sin volver a consultar la BD.
  */
 export const authenticate: AuthenticateMiddleware = asyncHandler(
   async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
@@ -31,10 +35,7 @@ export const authenticate: AuthenticateMiddleware = asyncHandler(
       throw new UnauthorizedError('Token con claims inválidos', 'UNAUTHORIZED');
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
-      include: { institution: true },
-    });
+    const user = await authRepository.findUserWithInstitutionById(payload.sub);
 
     if (!user) {
       throw new UnauthorizedError('Usuario no encontrado', 'UNAUTHORIZED');
@@ -52,6 +53,7 @@ export const authenticate: AuthenticateMiddleware = asyncHandler(
       role: user.role,
       institutionId: user.institutionId,
     };
+    req.authAccount = user;
 
     next();
   },

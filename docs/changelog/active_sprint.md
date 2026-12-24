@@ -31,6 +31,10 @@
   - `src/modules/auth/auth.routes.ts` y `src/app.ts`: Se instancian rate limiters independientes para `POST /register` y `POST /login`, evitando que consuman el mismo cupo por IP.
   - `tests/integration/auth-institutions-users.test.ts`: Se agregaron escenarios negativos de usuario/institución inactivos sobre `GET /auth/me`, `GET /institutions/me`, `GET /users` y `POST /users` (verificando que no se crea el usuario), `401` para token de usuario inexistente y prueba de rate limiters independientes entre registro y login.
   - `docs/changelog/active_sprint.md`: Se reemplazaron enlaces absolutos locales por rutas relativas al repositorio y se eliminó la mención a la creación de `.gitignore`, que ya existía en `main`.
+- **Correcciones aplicadas tras re-QA (observaciones no bloqueantes):**
+  - `src/shared/middlewares/authenticate.middleware.ts`: La consulta de usuario + institución se extrajo a `AuthRepository` (`findUserWithInstitutionById`), manteniendo estricta la frontera de capas sin acceso directo a Prisma desde el middleware.
+  - Reutilización de la cuenta cargada en el request: `authenticate` adjunta `req.authAccount` y los controladores/servicios de `GET /auth/me` (`src/modules/auth/`) y `GET /institutions/me` (`src/modules/institutions/`) la consumen como dato precargado, evitando una segunda consulta a BD por request.
+  - `tests/unit/auth.service.test.ts` y `tests/unit/institutions.service.test.ts`: Se agregaron pruebas que verifican que los servicios reutilizan la entidad precargada sin invocar nuevamente al repositorio.
 - **Notas técnicas:**
   - En `src/config/env.ts` se utiliza `process.loadEnvFile` nativo de Node.js (cuando existe `.env` y `NODE_ENV !== 'test'`) para respetar el stack aprobado sin incorporar paquetes fuera de la lista autorizada.
   - Los repositorios capturan `PrismaClientKnownRequestError` (`P2002`) para mapear condiciones de carrera a `ConflictError` (`409`) manteniendo desacoplados los servicios.

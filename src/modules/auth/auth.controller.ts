@@ -31,7 +31,7 @@ export class AuthController {
     if (!req.user) {
       throw new UnauthorizedError('Autenticación requerida', 'UNAUTHORIZED');
     }
-    const data = await this._authService.getProfile(req.user.userId);
+    const data = await this._authService.getProfile(req.user.userId, req.authAccount);
     res.status(200).json({
       success: true,
       data,
