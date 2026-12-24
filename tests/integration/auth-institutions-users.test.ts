@@ -288,6 +288,40 @@ describe('Requerimiento 1 — Registro Institucional, Acceso y Gestión de Integ
       expect(blockedRes.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
       expect(blockedRes.body.error.traceId).toBeTruthy();
     });
+
+    it('uses independent rate limiters for register and login', async () => {
+      const limitedApp = createApp({ authRateLimit: { windowMs: 60_000, max: 1 } });
+
+      const registerRes = await request(limitedApp).post('/api/v1/auth/register').send({
+        institutionName: 'Colegio Límite',
+        name: 'Admin Límite',
+        email: 'admin@limite.edu',
+        password: 'Password123',
+      });
+      expect(registerRes.status).toBe(201);
+
+      const firstLoginRes = await request(limitedApp).post('/api/v1/auth/login').send({
+        email: 'nobody@limite.edu',
+        password: 'Password123',
+      });
+      expect(firstLoginRes.status).toBe(401);
+
+      const secondLoginRes = await request(limitedApp).post('/api/v1/auth/login').send({
+        email: 'nobody@limite.edu',
+        password: 'Password123',
+      });
+      expect(secondLoginRes.status).toBe(429);
+      expect(secondLoginRes.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+
+      const secondRegisterRes = await request(limitedApp).post('/api/v1/auth/register').send({
+        institutionName: 'Colegio Límite Dos',
+        name: 'Admin Límite Dos',
+        email: 'admin2@limite.edu',
+        password: 'Password123',
+      });
+      expect(secondRegisterRes.status).toBe(429);
+      expect(secondRegisterRes.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+    });
   });
 
   describe('3. Consulta de Perfil e Institución (GET /api/v1/auth/me & GET /api/v1/institutions/me)', () => {
@@ -364,7 +398,7 @@ describe('Requerimiento 1 — Registro Institucional, Acceso y Gestión de Integ
       expect(expiredRes.status).toBe(401);
     });
 
-    it('returns 403 ACCOUNT_OR_INSTITUTION_INACTIVE when user or institution is deactivated after token issuance', async () => {
+    it('returns 403 ACCOUNT_OR_INSTITUTION_INACTIVE on all protected endpoints when user or institution is deactivated after token issuance', async () => {
       const regRes = await request(app).post('/api/v1/auth/register').send({
         institutionName: 'Colegio Sol',
         name: 'Admin Sol',
@@ -372,17 +406,49 @@ describe('Requerimiento 1 — Registro Institucional, Acceso y Gestión de Integ
         password: 'Password123',
       });
       const regData = regRes.body.data as RegisterData;
+      const authorization = `Bearer ${regData.accessToken}`;
+
+      const assertAllProtectedEndpointsRejectInactive = async (
+        attemptedEmail: string,
+      ): Promise<void> => {
+        const meRes = await request(app).get('/api/v1/auth/me').set('Authorization', authorization);
+        expect(meRes.status).toBe(403);
+        expect(meRes.body.error.code).toBe('ACCOUNT_OR_INSTITUTION_INACTIVE');
+
+        const instRes = await request(app)
+          .get('/api/v1/institutions/me')
+          .set('Authorization', authorization);
+        expect(instRes.status).toBe(403);
+        expect(instRes.body.error.code).toBe('ACCOUNT_OR_INSTITUTION_INACTIVE');
+
+        const listRes = await request(app).get('/api/v1/users').set('Authorization', authorization);
+        expect(listRes.status).toBe(403);
+        expect(listRes.body.error.code).toBe('ACCOUNT_OR_INSTITUTION_INACTIVE');
+
+        const createRes = await request(app)
+          .post('/api/v1/users')
+          .set('Authorization', authorization)
+          .send({
+            name: 'Usuario Bloqueado',
+            email: attemptedEmail,
+            password: 'Password123',
+            role: 'TEACHER',
+          });
+        expect(createRes.status).toBe(403);
+        expect(createRes.body.error.code).toBe('ACCOUNT_OR_INSTITUTION_INACTIVE');
+
+        const attemptedUser = await prisma.user.findUnique({
+          where: { email: attemptedEmail },
+        });
+        expect(attemptedUser).toBeNull();
+      };
 
       await prisma.user.update({
         where: { id: regData.user.id },
         data: { isActive: false },
       });
 
-      const meRes = await request(app)
-        .get('/api/v1/auth/me')
-        .set('Authorization', `Bearer ${regData.accessToken}`);
-      expect(meRes.status).toBe(403);
-      expect(meRes.body.error.code).toBe('ACCOUNT_OR_INSTITUTION_INACTIVE');
+      await assertAllProtectedEndpointsRejectInactive('nuevo-inactivo@sol.edu');
 
       await prisma.user.update({
         where: { id: regData.user.id },
@@ -393,11 +459,26 @@ describe('Requerimiento 1 — Registro Institucional, Acceso y Gestión de Integ
         data: { isActive: false },
       });
 
-      const instRes = await request(app)
-        .get('/api/v1/institutions/me')
-        .set('Authorization', `Bearer ${regData.accessToken}`);
-      expect(instRes.status).toBe(403);
-      expect(instRes.body.error.code).toBe('ACCOUNT_OR_INSTITUTION_INACTIVE');
+      await assertAllProtectedEndpointsRejectInactive('nuevo-institucion-inactiva@sol.edu');
+    });
+
+    it('returns 401 UNAUTHORIZED when a valid token references a nonexistent user', async () => {
+      const ghostToken = jwt.sign(
+        {
+          sub: '00000000-0000-4000-8000-000000000000',
+          role: 'ADMIN',
+          institutionId: '00000000-0000-4000-8000-000000000001',
+        },
+        env.JWT_SECRET,
+        { algorithm: 'HS256', expiresIn: '1h' },
+      );
+
+      const res = await request(app)
+        .get('/api/v1/users')
+        .set('Authorization', `Bearer ${ghostToken}`);
+
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('UNAUTHORIZED');
     });
   });
 

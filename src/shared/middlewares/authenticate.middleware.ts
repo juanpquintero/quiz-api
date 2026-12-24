@@ -1,34 +1,58 @@
 import type { NextFunction, Request, Response } from 'express';
-import { UnauthorizedError } from '../errors/app-error';
+import { prisma } from '../../config/database';
+import { ForbiddenError, UnauthorizedError } from '../errors/app-error';
+import { asyncHandler } from '../utils/async-handler';
 import { verifyAccessToken } from '../utils/security.contracts';
 import type { AuthenticateMiddleware } from './middlewares.contracts';
 
-export const authenticate: AuthenticateMiddleware = (
-  req: Request,
-  _res: Response,
-  next: NextFunction,
-): void => {
-  const authHeader = req.header('authorization');
-  if (!authHeader) {
-    next(new UnauthorizedError('Token de autenticación requerido', 'UNAUTHORIZED'));
-    return;
-  }
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  const [scheme, token, ...rest] = authHeader.trim().split(/\s+/);
-  if (scheme !== 'Bearer' || !token || rest.length > 0) {
-    next(new UnauthorizedError('Formato de cabecera Authorization inválido', 'UNAUTHORIZED'));
-    return;
-  }
+/**
+ * Valida el JWT y revalida en base de datos que el usuario exista y que tanto
+ * el usuario como su institución permanezcan activos.
+ * - `401 UNAUTHORIZED` si el usuario no existe.
+ * - `403 ACCOUNT_OR_INSTITUTION_INACTIVE` si el usuario o la institución están inactivos.
+ */
+export const authenticate: AuthenticateMiddleware = asyncHandler(
+  async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    const authHeader = req.header('authorization');
+    if (!authHeader) {
+      throw new UnauthorizedError('Token de autenticación requerido', 'UNAUTHORIZED');
+    }
 
-  try {
+    const [scheme, token, ...rest] = authHeader.trim().split(/\s+/);
+    if (scheme !== 'Bearer' || !token || rest.length > 0) {
+      throw new UnauthorizedError('Formato de cabecera Authorization inválido', 'UNAUTHORIZED');
+    }
+
     const payload = verifyAccessToken(token);
+
+    if (!UUID_REGEX.test(payload.sub)) {
+      throw new UnauthorizedError('Token con claims inválidos', 'UNAUTHORIZED');
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      include: { institution: true },
+    });
+
+    if (!user) {
+      throw new UnauthorizedError('Usuario no encontrado', 'UNAUTHORIZED');
+    }
+
+    if (!user.isActive || !user.institution.isActive) {
+      throw new ForbiddenError(
+        'La cuenta o la institución se encuentra inactiva',
+        'ACCOUNT_OR_INSTITUTION_INACTIVE',
+      );
+    }
+
     req.user = {
-      userId: payload.sub,
-      role: payload.role,
-      institutionId: payload.institutionId,
+      userId: user.id,
+      role: user.role,
+      institutionId: user.institutionId,
     };
+
     next();
-  } catch (error) {
-    next(error);
-  }
-};
+  },
+);

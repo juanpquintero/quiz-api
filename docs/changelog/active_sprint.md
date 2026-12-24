@@ -6,10 +6,10 @@
 
 ## Sprint 1 — Requerimiento 1: `registro-institucional-y-gestion-usuarios`
 
-- **Estado:** Implementado y verificado (Listo para QA).
+- **Estado:** Implementado, corregido tras QA y verificado (Listo para re-QA).
 - **Resumen técnico de implementación:**
   - **Configuración e infraestructura inicial:**
-    - Creados [package.json](file:///Users/jquintero/Documents/Projects/Personal/quiz-api/package.json), [tsconfig.json](file:///Users/jquintero/Documents/Projects/Personal/quiz-api/tsconfig.json), [tsconfig.build.json](file:///Users/jquintero/Documents/Projects/Personal/quiz-api/tsconfig.build.json), [eslint.config.mjs](file:///Users/jquintero/Documents/Projects/Personal/quiz-api/eslint.config.mjs), [.prettierrc](file:///Users/jquintero/Documents/Projects/Personal/quiz-api/.prettierrc), [vitest.config.ts](file:///Users/jquintero/Documents/Projects/Personal/quiz-api/vitest.config.ts), [.env.example](file:///Users/jquintero/Documents/Projects/Personal/quiz-api/.env.example) y [.gitignore](file:///Users/jquintero/Documents/Projects/Personal/quiz-api/.gitignore).
+    - Creados `package.json`, `tsconfig.json`, `tsconfig.build.json`, `eslint.config.mjs`, `.prettierrc`, `vitest.config.ts` y `.env.example`.
     - Generada la migración inicial de Prisma (`prisma/migrations/20261213062731_init_institutions_and_users/migration.sql`) para `institutions`, `users` y enum `Role`.
   - **Configuración y capa compartida (`src/config/`, `src/shared/`, `src/app.ts`, `src/server.ts`):**
     - `src/config/env.ts`: Validación fail-fast con Zod de todas las variables de entorno (incluyendo restricción de `CORS_ORIGIN` explícito en producción).
@@ -26,6 +26,11 @@
   - **Pruebas (`tests/unit/` y `tests/integration/`):**
     - Unitarias: `security.test.ts`, `mappers.test.ts`, `auth.service.test.ts`, `institutions.service.test.ts`, `users.service.test.ts`.
     - Integración HTTP (`supertest` + PostgreSQL): `health.test.ts` y `auth-institutions-users.test.ts`.
+- **Correcciones aplicadas tras reporte QA (PR #1):**
+  - `src/shared/middlewares/authenticate.middleware.ts`: Ahora revalida en BD el usuario y su institución en cada request protegido. Responde `401 UNAUTHORIZED` si el usuario no existe o el claim `sub` no es un UUID válido, y `403 ACCOUNT_OR_INSTITUTION_INACTIVE` si el usuario o la institución están inactivos. Además, `req.user` se sincroniza con los datos vigentes de BD (`role` e `institutionId`).
+  - `src/modules/auth/auth.routes.ts` y `src/app.ts`: Se instancian rate limiters independientes para `POST /register` y `POST /login`, evitando que consuman el mismo cupo por IP.
+  - `tests/integration/auth-institutions-users.test.ts`: Se agregaron escenarios negativos de usuario/institución inactivos sobre `GET /auth/me`, `GET /institutions/me`, `GET /users` y `POST /users` (verificando que no se crea el usuario), `401` para token de usuario inexistente y prueba de rate limiters independientes entre registro y login.
+  - `docs/changelog/active_sprint.md`: Se reemplazaron enlaces absolutos locales por rutas relativas al repositorio y se eliminó la mención a la creación de `.gitignore`, que ya existía en `main`.
 - **Notas técnicas:**
   - En `src/config/env.ts` se utiliza `process.loadEnvFile` nativo de Node.js (cuando existe `.env` y `NODE_ENV !== 'test'`) para respetar el stack aprobado sin incorporar paquetes fuera de la lista autorizada.
   - Los repositorios capturan `PrismaClientKnownRequestError` (`P2002`) para mapear condiciones de carrera a `ConflictError` (`409`) manteniendo desacoplados los servicios.

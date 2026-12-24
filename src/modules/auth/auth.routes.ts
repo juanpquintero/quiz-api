@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { authenticate } from '../../shared/middlewares/authenticate.middleware';
-import type { AuthRateLimiterMiddleware } from '../../shared/middlewares/middlewares.contracts';
-import { authRateLimiter as defaultAuthRateLimiter } from '../../shared/middlewares/rate-limiter.middleware';
+import {
+  createAuthRateLimiter,
+  type AuthRateLimiterOptions,
+} from '../../shared/middlewares/rate-limiter.middleware';
 import { validateRequest } from '../../shared/middlewares/validate-request.middleware';
 import { asyncHandler } from '../../shared/utils/async-handler';
 import { AuthController } from './auth.controller';
@@ -11,28 +13,30 @@ import { AuthService } from './auth.service';
 
 /**
  * Rutas del módulo Auth:
- * - POST /api/v1/auth/register (authRateLimiter + validateRequest -> register)
- * - POST /api/v1/auth/login    (authRateLimiter + validateRequest -> login)
+ * - POST /api/v1/auth/register (registerRateLimiter + validateRequest -> register)
+ * - POST /api/v1/auth/login    (loginRateLimiter + validateRequest -> login)
  * - GET  /api/v1/auth/me       (authenticate -> me)
+ *
+ * Cada endpoint público de autenticación tiene su propio rate limiter dedicado.
  */
-export function createAuthRouter(
-  rateLimiter: AuthRateLimiterMiddleware = defaultAuthRateLimiter,
-): Router {
+export function createAuthRouter(rateLimitOptions?: AuthRateLimiterOptions): Router {
   const router = Router();
+  const registerRateLimiter = createAuthRateLimiter(rateLimitOptions);
+  const loginRateLimiter = createAuthRateLimiter(rateLimitOptions);
   const authRepository = new AuthRepository();
   const authService = new AuthService(authRepository);
   const authController = new AuthController(authService);
 
   router.post(
     '/register',
-    rateLimiter,
+    registerRateLimiter,
     validateRequest({ body: registerBodySchema }),
     asyncHandler(authController.register),
   );
 
   router.post(
     '/login',
-    rateLimiter,
+    loginRateLimiter,
     validateRequest({ body: loginBodySchema }),
     asyncHandler(authController.login),
   );

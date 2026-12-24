@@ -10,10 +10,7 @@ import { createInstitutionsRouter } from './modules/institutions/institutions.ro
 import { createUsersRouter } from './modules/users/users.routes';
 import { NotFoundError, ServiceUnavailableError } from './shared/errors/app-error';
 import { errorHandler } from './shared/middlewares/error-handler.middleware';
-import {
-  createAuthRateLimiter,
-  type AuthRateLimiterOptions,
-} from './shared/middlewares/rate-limiter.middleware';
+import type { AuthRateLimiterOptions } from './shared/middlewares/rate-limiter.middleware';
 import { requestIdMiddleware } from './shared/middlewares/request-id.middleware';
 import { asyncHandler } from './shared/utils/async-handler';
 
@@ -61,9 +58,7 @@ export function createApp(options?: CreateAppOptions): Express {
     }),
   );
 
-  const authRateLimiter = createAuthRateLimiter(options?.authRateLimit);
-
-  app.use('/api/v1/auth', createAuthRouter(authRateLimiter));
+  app.use('/api/v1/auth', createAuthRouter(options?.authRateLimit));
   app.use('/api/v1/institutions', createInstitutionsRouter());
   app.use('/api/v1/users', createUsersRouter());
 
